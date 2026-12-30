@@ -28,3 +28,5 @@ rm -- "$basis"
 ```
 
 Der [Änderungsverlauf](https://github.com/TomKufeld/Aurelien-Canon/commits/main/AURELIEN-CANON-BIBLE.md) zeigt frühere Fassungen. Die [Prüfläufe](https://github.com/TomKufeld/Aurelien-Canon/actions) enthalten die Ergebnisse zu jedem geprüften Stand.
+
+<!-- Technische Freigabeprobe ohne Änderung der Canon Bible. Kein Merge vorgesehen. -->
