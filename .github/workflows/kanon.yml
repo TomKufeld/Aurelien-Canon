@@ -1,0 +1,61 @@
+name: Kanonprüfung
+run-name: Kanonprüfung · ${{ github.event.pull_request.head.sha || github.sha }}
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kanon-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  abgleich:
+    name: Kanonabgleich
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Geprüfte Basis und vorgeschlagenes Dokument vergleichen
+        shell: bash
+        env:
+          BASIS: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
+          KANDIDAT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$BASIS" == "0000000000000000000000000000000000000000" ]]; then BASIS="$KANDIDAT"; fi
+          [[ "$BASIS" =~ ^[0-9a-f]{40}$ && "$KANDIDAT" =~ ^[0-9a-f]{40}$ ]]
+          git init -q
+          git fetch -q --no-tags --no-recurse-submodules --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$BASIS" "$KANDIDAT"
+          datei=AURELIEN-CANON-BIBLE.md
+          [[ "$(git ls-tree "$KANDIDAT" -- "$datei" | cut -d' ' -f1)" == "100644" ]]
+          [[ "$(git cat-file -s "$KANDIDAT:$datei")" -le 1000000 ]]
+          git show "$BASIS:$datei" > basis.md
+          git show "$KANDIDAT:$datei" > kandidat.md
+          # Kein Checkout. Im PR wird nur der Prüfer aus dem geschützten Hauptstand ausgeführt.
+          git show "$BASIS:.github/kanon/pruefen.py" > pruefen.py
+          echo "### Vergleich mit `$BASIS`" >> "$GITHUB_STEP_SUMMARY"
+          python3 -I pruefen.py basis.md kandidat.md | tee -a "$GITHUB_STEP_SUMMARY"
+          sha256sum kandidat.md
+
+  freigabe:
+    name: Persönliche Kanonfreigabe
+    needs: abgleich
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    environment:
+      name: Kanonfreigabe
+      url: ${{ github.event.pull_request.html_url }}/files
+    steps:
+      - name: Bestätigten Stand dokumentieren
+        env:
+          STAND: ${{ github.event.pull_request.head.sha }}
+        run: echo "Freigabe für `$STAND` · Prüfergebnis `$GITHUB_SHA`" >> "$GITHUB_STEP_SUMMARY"
